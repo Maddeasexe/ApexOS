@@ -1,0 +1,63 @@
+name: Build ApexOS ISO
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-iso:
+    name: Build ISO (x86_64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+
+    steps:
+      - name: 🛎️ Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: 🐳 Esegui Build Script
+        run: |
+          chmod +x build.sh
+          export GITHUB_REPOSITORY="${{ github.repository }}"
+          ./build.sh
+
+      - name: 📦 Trova ISO
+        id: iso_file
+        run: |
+          FILE=$(find out -name '*.iso' -type f | head -n 1)
+          if [ -z "$FILE" ]; then echo "❌ ISO non trovata"; exit 1; fi
+          echo "path=$FILE" >> $GITHUB_OUTPUT
+          echo "name=$(basename "$FILE")" >> $GITHUB_OUTPUT
+
+      - name: 📤 Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ApexOS-ISO
+          path: ${{ steps.iso_file.outputs.path }}
+          retention-days: 30
+
+      - name: 🚀 Crea Release Latest
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: "ApexOS Latest Build #${{ github.run_number }}"
+          body: |
+            ## Download ApexOS ISO
+            Build #${{ github.run_number }} | $(date +%Y-%m-%d)
+            
+            Caratteristiche: Arch Linux, Kernel Zen, XFCE4, Wine/Steam/Bottles/Lutris, Calamares Installer, Driver Nvidia/AMD/Intel.
+            
+            Istruzioni:
+            1. Scarica l'ISO dagli Assets.
+            2. Flasha su USB: `sudo dd if=ApexOS.iso of=/dev/sdX status=progress`
+            3. Boot da USB -> Desktop Live -> "Installa ApexOS su Disco".
+          draft: false
+          prerelease: false
+          files: ${{ steps.iso_file.outputs.path }}
+          make_latest: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
